@@ -1,0 +1,559 @@
+<title>MemSim MRAM Studio</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: engineering console — top bar with views, a process-flow strip, KPI row, chart grid, metric tables. */
+:root {
+  --bg: #f3f5f8; --panel: #ffffff; --ink: #14202b; --ink2: #475563; --muted: #7a8796;
+  --line: #dbe2ea; --grid: #eef2f6; --accent: #0f6fae; --accent-ink: #ffffff; --accent-soft: #e2eff8;
+  --s1: #2a78d6; --s2: #eb6834; --good: #1d7f48; --good-soft: #e1f3e8; --warn: #a86a12; --warn-soft: #fbf0dc;
+  --shadow: 0 1px 2px rgba(20, 32, 43, .06);
+  --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0d131a; --panel: #141c25; --ink: #e4ebf2; --ink2: #a7b4c1; --muted: #7d8a98;
+  --line: #243040; --grid: #1b2531; --accent: #4ea6e3; --accent-ink: #06121c; --accent-soft: #15293a;
+  --s1: #3987e5; --s2: #d95926; --good: #4cc27e; --good-soft: #13291d; --warn: #e3a64a; --warn-soft: #2c2213;
+  --shadow: none; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0d131a; --panel: #141c25; --ink: #e4ebf2; --ink2: #a7b4c1; --muted: #7d8a98;
+  --line: #243040; --grid: #1b2531; --accent: #4ea6e3; --accent-ink: #06121c; --accent-soft: #15293a;
+  --s1: #3987e5; --s2: #d95926; --good: #4cc27e; --good-soft: #13291d; --warn: #e3a64a; --warn-soft: #2c2213;
+  --shadow: none; color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.5 var(--sans); }
+.wrap { max-width: 1280px; margin: 0 auto; padding-block: 0 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.num, td.v, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+button, select, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* top bar */
+.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 20; background: var(--panel); border-bottom: 1px solid var(--line); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 30; background: var(--panel); }
+.top .wrap { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding-block: 10px; }
+.brand { display: flex; align-items: baseline; gap: 10px; font-weight: 700; letter-spacing: -.01em; font-size: 17px; }
+.brand small { font-weight: 500; color: var(--muted); font-size: 12.5px; letter-spacing: 0; }
+.tabs { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+.tab { border: 1px solid transparent; background: none; padding: 6px 12px; border-radius: 6px; color: var(--ink2); font-weight: 500; }
+.tab[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-soft); }
+.est-banner { background: var(--warn-soft); color: var(--warn); font-size: 12.5px; }
+.est-banner .wrap { padding-block: 6px; }
+
+/* flow */
+.flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 18px 0 14px; counter-reset: step; }
+.step { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; display: flex; gap: 10px; align-items: center; min-width: 0; }
+.step b { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid var(--line); font-size: 12px; color: var(--muted); flex: none; }
+.step span { font-size: 13px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.step.done b { background: var(--good); border-color: var(--good); color: var(--panel); }
+.step.active { border-color: var(--accent); }
+.step.active b { border-color: var(--accent); color: var(--accent); }
+.step.active span { color: var(--ink); font-weight: 600; }
+
+/* run bar */
+.runbar { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; box-shadow: var(--shadow); }
+.runmeta { display: flex; flex-direction: column; min-width: 0; flex: 1 1 320px; }
+.runmeta .name { font-family: var(--mono); font-weight: 500; font-size: 15px; overflow-wrap: anywhere; }
+.runmeta .sub { color: var(--muted); font-size: 12.5px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 99px; background: var(--accent-soft); color: var(--accent); }
+.pill.done { background: var(--good-soft); color: var(--good); }
+.pill.paused { background: var(--warn-soft); color: var(--warn); }
+.pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.prog { flex: 1 1 200px; min-width: 160px; }
+.prog .bar { height: 6px; background: var(--grid); border-radius: 99px; overflow: hidden; }
+.prog .bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+.prog .lbl { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: var(--panel); padding: 7px 14px; border-radius: 7px; font-weight: 500; }
+.btn:hover { border-color: var(--accent); }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+
+/* KPIs */
+.kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 14px 0; }
+.kpi { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.kpi .l { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; }
+.kpi .v { font-family: var(--mono); font-size: 22px; font-weight: 500; margin-top: 2px; white-space: nowrap; }
+.kpi .v small { font-size: 12px; color: var(--muted); margin-left: 3px; }
+
+/* charts */
+.charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; box-shadow: var(--shadow); }
+.card h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.card .hint { color: var(--muted); font-size: 12px; }
+.chead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+.legend { display: flex; gap: 12px; font-size: 12px; color: var(--ink2); flex-wrap: wrap; }
+.legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 5px; border-radius: 2px; }
+.cv { position: relative; height: 190px; }
+.cv canvas { width: 100%; height: 100%; display: block; }
+.tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 12px; box-shadow: 0 4px 12px rgba(0,0,0,.12); white-space: nowrap; z-index: 2; }
+.tip .k { color: var(--muted); }
+
+/* tables */
+.tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tbl td { padding: 5px 0; border-bottom: 1px solid var(--grid); }
+.tbl td.v { text-align: right; }
+.tbl tr:last-child td { border-bottom: 0; }
+.scroll { overflow-x: auto; }
+
+/* history + config */
+.section-h { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; margin: 20px 0 10px; }
+.section-h h2 { margin: 0; font-size: 18px; letter-spacing: -.01em; }
+.section-h p { margin: 2px 0 0; color: var(--muted); font-size: 13px; max-width: 70ch; }
+.grid-tbl { width: 100%; border-collapse: collapse; font-size: 13px; background: var(--panel); }
+.grid-tbl th { text-align: left; font-weight: 600; color: var(--ink2); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.grid-tbl td { padding: 8px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+.grid-tbl td.v { text-align: right; white-space: nowrap; }
+.grid-tbl tr.sel td { background: var(--accent-soft); }
+.best { color: var(--good); font-weight: 600; }
+.cfg-layout { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 14px; }
+.cfg-list { display: flex; flex-direction: column; gap: 6px; }
+.cfg-item { text-align: left; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 9px 11px; }
+.cfg-item[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.cfg-item small { display: block; color: var(--muted); font-size: 12px; }
+.cfg-form input[type=number] { width: 110px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); font-family: var(--mono); text-align: right; }
+.cfg-form input:disabled { opacity: .7; }
+.grp td { background: var(--bg); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink2); }
+
+/* modal */
+.overlay { position: fixed; inset: 0; background: rgba(8, 14, 20, .55); z-index: 50; display: grid; place-items: center; padding: 16px; }
+.modal { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; width: min(560px, 100%); max-height: calc(100% - 32px); overflow: auto; padding: 18px 20px; box-shadow: 0 20px 50px rgba(0,0,0,.3); }
+.modal h2 { margin: 0 0 12px; font-size: 18px; }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
+.field label { font-size: 12.5px; font-weight: 600; color: var(--ink2); }
+.field input[type=text], .field select { padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); width: 100%; }
+.field .help { font-size: 12px; color: var(--muted); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.modal .btns { justify-content: flex-end; margin-top: 6px; }
+.err { color: var(--warn); font-size: 12.5px; }
+
+@media (max-width: 980px) {
+  .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .charts, .tables { grid-template-columns: minmax(0, 1fr); }
+  .flow { grid-template-columns: repeat(5, minmax(120px, 1fr)); overflow-x: auto; }
+  .cfg-layout { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 520px) {
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .row2 { grid-template-columns: 1fr; }
+  .tabs { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand">MemSim <small>MRAM memory-engine simulator · demo</small></div>
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button class="tab" role="tab" id="tab-dashboard" aria-selected="true" data-view="dashboard">Dashboard</button>
+      <button class="tab" role="tab" id="tab-history" aria-selected="false" data-view="history">Run history</button>
+      <button class="tab" role="tab" id="tab-config" aria-selected="false" data-view="config">Configurations</button>
+    </nav>
+  </div>
+</header>
+<div class="est-banner"><div class="wrap">Demo model. Every timing, energy and leakage value is an estimate from public ranges, not measured silicon data. Use results to compare options, not as performance guarantees.</div></div>
+
+<main class="wrap">
+  <!-- ============ DASHBOARD ============ -->
+  <section id="view-dashboard">
+    <ol class="flow" aria-label="Simulation workflow">
+      <li class="step" data-step="1"><b>1</b><span>Configure</span></li>
+      <li class="step" data-step="2"><b>2</b><span>Load workload</span></li>
+      <li class="step" data-step="3"><b>3</b><span>Simulate</span></li>
+      <li class="step" data-step="4"><b>4</b><span>Inspect metrics</span></li>
+      <li class="step" data-step="5"><b>5</b><span>Compare runs</span></li>
+    </ol>
+
+    <div class="runbar">
+      <div class="runmeta">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="name" id="runName">—</span><span class="pill" id="runState">Idle</span></div>
+        <div class="sub" id="runSub">—</div>
+      </div>
+      <div class="prog"><div class="bar"><i id="progBar"></i></div><div class="lbl num" id="progLbl">0 / 0 cycles</div></div>
+      <div class="btns">
+        <button class="btn" id="btnPause" type="button">Pause</button>
+        <select class="btn" id="speed" aria-label="Simulation speed">
+          <option value="10000">Speed: slow</option>
+          <option value="40000" selected>Speed: normal</option>
+          <option value="200000">Speed: fast</option>
+        </select>
+        <button class="btn primary" id="btnNew" type="button">New run</button>
+      </div>
+    </div>
+
+    <div class="kpis">
+      <div class="kpi"><div class="l">Avg power</div><div class="v" id="kPow">—</div></div>
+      <div class="kpi"><div class="l">Avg read latency</div><div class="v" id="kLat">—</div></div>
+      <div class="kpi"><div class="l">Peak bandwidth</div><div class="v" id="kBw">—</div></div>
+      <div class="kpi"><div class="l">Cache hit rate</div><div class="v" id="kHit">—</div></div>
+      <div class="kpi"><div class="l">Transactions</div><div class="v" id="kTx">—</div></div>
+      <div class="kpi"><div class="l">Energy per byte</div><div class="v" id="kEpb">—</div></div>
+    </div>
+
+    <div class="charts">
+      <div class="card"><div class="chead"><h3>Read latency</h3><span class="hint">ns, average per window</span></div><div class="cv" id="c-lat"></div></div>
+      <div class="card"><div class="chead"><h3>Bandwidth</h3><span class="hint">GB/s delivered</span></div><div class="cv" id="c-bw"></div></div>
+      <div class="card"><div class="chead"><h3>Read hits</h3><span class="hint">cumulative, Turbo Engine</span></div><div class="cv" id="c-hits"></div></div>
+      <div class="card"><div class="chead"><h3>Read misses</h3><span class="hint">cumulative, served from MRAM</span></div><div class="cv" id="c-miss"></div></div>
+      <div class="card"><div class="chead"><h3>Power</h3><div class="legend"><span><i style="background:var(--s1)"></i>Memory (MRAM)</span><span><i style="background:var(--s2)"></i>Turbo Engine + controller</span></div></div><div class="cv" id="c-pow"></div></div>
+      <div class="card"><div class="chead"><h3>Queue occupancy</h3><div class="legend"><span><i style="background:var(--s1)"></i>Request queue</span><span><i style="background:var(--s2)"></i>Write buffer</span></div></div><div class="cv" id="c-q"></div></div>
+    </div>
+
+    <div class="tables">
+      <div class="card"><div class="chead"><h3>Read &amp; write performance</h3></div><table class="tbl" id="t-rw"></table></div>
+      <div class="card"><div class="chead"><h3>Memory (MRAM banks)</h3></div><table class="tbl" id="t-mem"></table></div>
+      <div class="card"><div class="chead"><h3>Buffer utilization</h3></div><table class="tbl" id="t-buf"></table></div>
+      <div class="card"><div class="chead"><h3>Power &amp; energy</h3></div><table class="tbl" id="t-pow"></table></div>
+    </div>
+  </section>
+
+  <!-- ============ HISTORY ============ -->
+  <section id="view-history" hidden>
+    <div class="section-h">
+      <div><h2>Run history</h2><p>Completed runs in this browser. Tick two or more to compare them side by side; the best value in each row is highlighted.</p></div>
+      <button class="btn" id="btnClear" type="button">Clear history</button>
+    </div>
+    <div class="scroll card" style="padding:0"><table class="grid-tbl" id="histTbl"></table></div>
+    <div class="section-h"><div><h2>Comparison</h2><p id="cmpHint">Select runs above to compare.</p></div></div>
+    <div class="scroll card" style="padding:0"><table class="grid-tbl" id="cmpTbl"></table></div>
+  </section>
+
+  <!-- ============ CONFIG ============ -->
+  <section id="view-config" hidden>
+    <div class="section-h">
+      <div><h2>Configurations</h2><p>Presets hold the estimated 22nm and 28nm parameters. Duplicate a preset to change values; your configurations are saved in this browser.</p></div>
+    </div>
+    <div class="cfg-layout">
+      <div class="cfg-list" id="cfgList"></div>
+      <div class="card cfg-form">
+        <div class="chead"><h3 id="cfgTitle">—</h3><div class="btns"><button class="btn" id="btnDup" type="button">Duplicate to edit</button><button class="btn" id="btnDel" type="button">Delete</button></div></div>
+        <div class="field" id="cfgNameField" hidden><label for="cfgName">Name</label><input type="text" id="cfgName"></div>
+        <div class="scroll"><table class="grid-tbl" id="cfgTbl"></table></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- ============ NEW RUN MODAL ============ -->
+<div class="overlay" id="modal" hidden>
+  <form class="modal" id="runForm" aria-labelledby="mTitle">
+    <h2 id="mTitle">New simulation run</h2>
+    <div class="field"><label for="fName">Run name</label><input type="text" id="fName" required></div>
+    <div class="field"><label for="fCfg">Configuration</label><select id="fCfg"></select></div>
+    <div class="field"><label for="fWl">Workload</label><select id="fWl"></select><div class="help" id="fWlHelp"></div></div>
+    <div class="field" id="traceField" hidden>
+      <label for="fTrace">Trace file</label><input type="file" id="fTrace" accept=".txt,.csv,.trace">
+      <div class="help">Plain text, one access per line: <span class="mono">R 0x1a2b40</span> or <span class="mono">W,1720384</span>. Lines starting with # are ignored.</div>
+      <div class="err" id="traceErr"></div>
+    </div>
+    <div class="row2">
+      <div class="field"><label for="fCycles">Simulated cycles</label><select id="fCycles"><option value="1000000">1 million</option><option value="2000000" selected>2 million</option><option value="5000000">5 million</option></select></div>
+      <div class="field"><label for="fRate">Request rate</label><select id="fRate"><option value="0.3">0.3 per cycle</option><option value="0.5">0.5 per cycle</option><option value="0.6">0.6 per cycle</option><option value="0.7">0.7 per cycle</option><option value="0.9">0.9 per cycle</option></select></div>
+    </div>
+    <div class="btns"><button class="btn" type="button" id="btnCancel">Cancel</button><button class="btn primary" type="submit">Start simulation</button></div>
+  </form>
+</div>
+
+<script>/*ENGINE*/</script>
+<script>
+(function () {
+"use strict";
+const { Sim, PRESETS, PARAMS, WORKLOADS, parseTrace, traceWorkload } = window.MemSim;
+const $ = (id) => document.getElementById(id);
+const fmt = (n, d = 0) => Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const compact = (n) => n >= 1e6 ? fmt(n / 1e6, 2) + "M" : n >= 1e3 ? fmt(n / 1e3, 1) + "k" : fmt(n, 0);
+
+// ---------- storage (best effort) ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+};
+let userCfgs = store.get("memsim.cfgs", []);
+let history = store.get("memsim.history", []);
+let uploadedTrace = null;
+const allCfgs = () => PRESETS.concat(userCfgs);
+const cfgById = (id) => allCfgs().find(c => c.id === id) || PRESETS[0];
+
+// ---------- charts ----------
+function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+class Chart {
+  constructor(el, opts) {
+    this.el = el; this.o = opts; this.data = { x: [], ys: opts.series.map(() => []) };
+    this.cv = document.createElement("canvas"); el.appendChild(this.cv);
+    this.tip = document.createElement("div"); this.tip.className = "tip"; this.tip.hidden = true; el.appendChild(this.tip);
+    this.hover = -1;
+    el.addEventListener("mousemove", (e) => this.onMove(e));
+    el.addEventListener("mouseleave", () => { this.hover = -1; this.tip.hidden = true; this.draw(); });
+    new ResizeObserver(() => this.draw()).observe(el);
+  }
+  set(x, ys) { this.data = { x, ys }; this.draw(); }
+  geom() { const r = this.el.getBoundingClientRect(); return { w: r.width, h: r.height, l: 52, r: 12, t: 10, b: 22 }; }
+  onMove(e) {
+    const g = this.geom(), n = this.data.x.length; if (!n) return;
+    const rect = this.el.getBoundingClientRect(), mx = e.clientX - rect.left;
+    const xmax = this.o.xmax || this.data.x[n - 1] || 1;
+    const xv = (mx - g.l) / (g.w - g.l - g.r) * xmax;
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < n; i++) { const d = Math.abs(this.data.x[i] - xv); if (d < bd) { bd = d; best = i; } }
+    this.hover = best; this.draw();
+    const px = g.l + this.data.x[best] / xmax * (g.w - g.l - g.r);
+    this.tip.innerHTML = `<div class="k">cycle ${fmt(this.data.x[best])}</div>` + this.o.series.map((s, i) =>
+      `<div><span style="color:${cssVar(s.color)}">●</span> ${s.name}: <b class="num">${this.o.fmt(this.data.ys[i][best])}</b> ${this.o.unit}</div>`).join("");
+    this.tip.hidden = false;
+    const tw = this.tip.offsetWidth;
+    this.tip.style.left = Math.min(Math.max(4, px + 10), g.w - tw - 4) + "px";
+    this.tip.style.top = "6px";
+  }
+  draw() {
+    const g = this.geom(), dpr = window.devicePixelRatio || 1;
+    if (g.w < 10) return;
+    this.cv.width = Math.round(g.w * dpr); this.cv.height = Math.round(g.h * dpr);
+    const c = this.cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, g.w, g.h);
+    const ink = cssVar("--muted"), grid = cssVar("--grid"), line = cssVar("--line");
+    const { x, ys } = this.data, n = x.length;
+    const xmax = this.o.xmax || (n ? x[n - 1] : 1) || 1;
+    let ymax = 0; ys.forEach(a => a.forEach(v => { if (v > ymax) ymax = v; }));
+    ymax = niceMax(ymax || 1);
+    const pw = g.w - g.l - g.r, ph = g.h - g.t - g.b;
+    const X = (v) => g.l + v / xmax * pw, Y = (v) => g.t + ph - v / ymax * ph;
+    c.font = `11px ${cssVar("--mono") || "monospace"}`; c.fillStyle = ink; c.strokeStyle = grid; c.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const v = ymax * i / 4, yy = Math.round(Y(v)) + .5;
+      c.beginPath(); c.moveTo(g.l, yy); c.lineTo(g.w - g.r, yy); c.stroke();
+      c.textAlign = "right"; c.textBaseline = "middle"; c.fillText(this.o.fmt(v), g.l - 6, yy);
+    }
+    c.strokeStyle = line; c.beginPath(); c.moveTo(g.l, g.t + ph + .5); c.lineTo(g.w - g.r, g.t + ph + .5); c.stroke();
+    c.textAlign = "center"; c.textBaseline = "top";
+    for (let i = 0; i <= 4; i++) { const v = xmax * i / 4; c.fillText(compact(v), Math.min(Math.max(X(v), g.l + 10), g.w - g.r - 14), g.t + ph + 6); }
+    if (!n) { c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("Waiting for data", g.l + pw / 2, g.t + ph / 2); return; }
+    ys.forEach((a, si) => {
+      const col = cssVar(this.o.series[si].color);
+      if (this.o.area && ys.length === 1) {
+        c.beginPath(); c.moveTo(X(x[0]), Y(0));
+        for (let i = 0; i < n; i++) c.lineTo(X(x[i]), Y(a[i]));
+        c.lineTo(X(x[n - 1]), Y(0)); c.closePath();
+        c.globalAlpha = .12; c.fillStyle = col; c.fill(); c.globalAlpha = 1;
+      }
+      c.beginPath(); c.lineWidth = 2; c.strokeStyle = col; c.lineJoin = "round";
+      for (let i = 0; i < n; i++) { const px = X(x[i]), py = Y(a[i]); i ? c.lineTo(px, py) : c.moveTo(px, py); }
+      c.stroke();
+      const lx = X(x[n - 1]), ly = Y(a[n - 1]);
+      c.beginPath(); c.arc(lx, ly, 3.5, 0, Math.PI * 2); c.fillStyle = col; c.fill();
+      c.lineWidth = 2; c.strokeStyle = cssVar("--panel"); c.stroke();
+    });
+    if (this.hover >= 0 && this.hover < n) {
+      const hx = Math.round(X(x[this.hover])) + .5;
+      c.strokeStyle = ink; c.setLineDash([3, 3]); c.lineWidth = 1;
+      c.beginPath(); c.moveTo(hx, g.t); c.lineTo(hx, g.t + ph); c.stroke(); c.setLineDash([]);
+      ys.forEach((a, si) => { c.beginPath(); c.arc(X(x[this.hover]), Y(a[this.hover]), 4, 0, Math.PI * 2); c.fillStyle = cssVar(this.o.series[si].color); c.fill(); });
+    }
+  }
+}
+function niceMax(v) { const p = Math.pow(10, Math.floor(Math.log10(v))), m = v / p; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * p; }
+const f1 = (v) => v >= 100 ? fmt(v, 0) : v >= 10 ? fmt(v, 1) : fmt(v, 2);
+const charts = {
+  lat: new Chart($("c-lat"), { series: [{ name: "Read latency", color: "--s1" }], unit: "ns", fmt: f1, area: true }),
+  bw: new Chart($("c-bw"), { series: [{ name: "Bandwidth", color: "--s1" }], unit: "GB/s", fmt: f1, area: true }),
+  hits: new Chart($("c-hits"), { series: [{ name: "Read hits", color: "--s1" }], unit: "", fmt: compact, area: true }),
+  miss: new Chart($("c-miss"), { series: [{ name: "Read misses", color: "--s1" }], unit: "", fmt: compact, area: true }),
+  pow: new Chart($("c-pow"), { series: [{ name: "Memory (MRAM)", color: "--s1" }, { name: "Turbo Engine + controller", color: "--s2" }], unit: "mW", fmt: f1 }),
+  q: new Chart($("c-q"), { series: [{ name: "Request queue", color: "--s1" }, { name: "Write buffer", color: "--s2" }], unit: "entries", fmt: f1 }),
+};
+const mq = window.matchMedia("(prefers-color-scheme: dark)");
+const redrawAll = () => Object.values(charts).forEach(ch => ch.draw());
+mq.addEventListener ? mq.addEventListener("change", redrawAll) : mq.addListener(redrawAll);
+new MutationObserver(redrawAll).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+// ---------- views ----------
+function show(view) {
+  document.querySelectorAll(".tab").forEach(t => t.setAttribute("aria-selected", String(t.dataset.view === view)));
+  ["dashboard", "history", "config"].forEach(v => { $("view-" + v).hidden = v !== view; });
+  if (view === "history") renderHistory();
+  if (view === "config") renderCfg();
+  if (view === "dashboard") requestAnimationFrame(redrawAll);
+  try { sessionStorage.setItem("memsim.view", view); } catch (e) {}
+}
+document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => show(t.dataset.view)));
+
+// ---------- running ----------
+let cur = null, paused = false, raf = 0;
+function setFlow(stage) {
+  document.querySelectorAll(".step").forEach(s => {
+    const k = +s.dataset.step; s.classList.toggle("done", k < stage); s.classList.toggle("active", k === stage);
+  });
+}
+function startRun(name, cfg, wl, cycles, rate) {
+  cancelAnimationFrame(raf);
+  cur = { name, cfg, wl, sim: new Sim(cfg, wl, { cycles, rate, window: Math.max(5000, Math.round(cycles / 200)) }) };
+  paused = false; $("btnPause").textContent = "Pause"; $("btnPause").disabled = false;
+  $("runName").textContent = name;
+  $("runSub").textContent = `${cfg.name} · ${wl.name} · ${rate} requests/cycle · ${cfg.clockGHz} GHz`;
+  Object.values(charts).forEach(ch => { ch.o.xmax = cycles; });
+  setFlow(3); setState("Running");
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { cur.sim.step(cycles); }
+  else cur.sim.step(Math.round(cycles * 0.06));
+  update(); loop();
+}
+function loop() {
+  if (!cur || paused) return;
+  if (!cur.sim.done) { cur.sim.step(+$("speed").value); update(); }
+  if (cur.sim.done) { finish(); return; }
+  raf = requestAnimationFrame(loop);
+}
+function setState(s) { const p = $("runState"); p.textContent = s; p.className = "pill" + (s === "Complete" ? " done" : s === "Paused" ? " paused" : ""); }
+function finish() {
+  setState("Complete"); setFlow(5); $("btnPause").disabled = true;
+  const sum = cur.sim.summary();
+  history.unshift({ id: Date.now() + Math.random().toString(36).slice(2, 6), name: cur.name, at: new Date().toISOString(), cfgName: cur.cfg.name, node: cur.cfg.node, wlName: cur.wl.name, rate: cur.sim.opts.rate, sum });
+  history = history.slice(0, 40); store.set("memsim.history", history);
+  update();
+}
+function update() {
+  const s = cur.sim, sr = s.series, sum = s.summary();
+  $("progBar").style.width = (s.t / s.opts.cycles * 100) + "%";
+  $("progLbl").textContent = `${fmt(s.t)} / ${fmt(s.opts.cycles)} cycles · ${fmt(sum.simTimeUs, 1)} µs simulated`;
+  charts.lat.set(sr.cycle, [sr.latency]); charts.bw.set(sr.cycle, [sr.bandwidth]);
+  charts.hits.set(sr.cycle, [sr.readHits]); charts.miss.set(sr.cycle, [sr.readMisses]);
+  charts.pow.set(sr.cycle, [sr.pMem, sr.pTurbo]); charts.q.set(sr.cycle, [sr.qIn, sr.qWb]);
+  if (s.t / s.opts.cycles > 0.1 && !s.done) setFlow(4);
+  $("kPow").innerHTML = `${f1(sum.pTotal)}<small>mW</small>`;
+  $("kLat").innerHTML = `${f1(sum.latAvgNs)}<small>ns</small>`;
+  $("kBw").innerHTML = `${f1(sum.bwPeak)}<small>GB/s</small>`;
+  $("kHit").innerHTML = `${fmt(sum.hitRate * 100, 2)}<small>%</small>`;
+  $("kTx").textContent = compact(sum.transactions);
+  $("kEpb").innerHTML = `${fmt(sum.pJperByte, 2)}<small>pJ/B</small>`;
+  rows("t-rw", [["Read hits", fmt(sum.readHits)], ["Read misses", fmt(sum.readMisses)], ["Write hits", fmt(sum.writeHits)], ["Write misses", fmt(sum.writeMisses)],
+    ["Read hit rate", fmt(sum.readHitRate * 100, 2) + " %"], ["Avg / p99 / max read latency", `${f1(sum.latAvgNs)} / ${fmt(sum.latP99Ns)} / ${fmt(sum.latMaxNs)} ns`], ["Average bandwidth", f1(sum.bwAvg) + " GB/s"]]);
+  rows("t-mem", [["Bank reads", fmt(sum.bankReads)], ["Bank writes (write-backs)", fmt(sum.bankWrites)], ["Row-buffer hits", fmt(sum.rowHits)],
+    ["Row-buffer hit rate", fmt(sum.rowHitRate * 100, 1) + " %"], ["Bank conflicts", fmt(sum.bankConflicts)], ["Average bank utilization", fmt(sum.bankUtil * 100, 1) + " %"]]);
+  rows("t-buf", [["Request queue avg / max", `${fmt(sum.qAvg, 2)} / ${fmt(sum.qMax)} of ${cur.cfg.inq}`], ["Write buffer avg / max", `${fmt(sum.wbAvg, 2)} / ${fmt(sum.wbMax)} of ${cur.cfg.wbuf}`],
+    ["Outstanding misses (max)", `${fmt(sum.mshrMax)} of ${cur.cfg.mshr}`], ["Stall cycles: miss slots full", fmt(sum.stallMshr)], ["Stall cycles: write buffer full", fmt(sum.stallWbuf)], ["Requests blocked at issue", fmt(sum.issueBlocked)]]);
+  rows("t-pow", [["Average total power", f1(sum.pTotal) + " mW"], ["Memory (MRAM)", f1(sum.pMem) + " mW"], ["Turbo Engine + controller", f1(sum.pTurbo) + " mW"],
+    ["of which leakage / standby", f1(sum.pLeak) + " mW"], ["Total energy", fmt(sum.energyUJ, 2) + " µJ"], ["Energy per byte delivered", fmt(sum.pJperByte, 2) + " pJ/B"]]);
+}
+function rows(id, list) { $(id).innerHTML = list.map(([k, v]) => `<tr><td>${k}</td><td class="v">${v}</td></tr>`).join(""); }
+$("btnPause").addEventListener("click", () => {
+  if (!cur || cur.sim.done) return;
+  paused = !paused; $("btnPause").textContent = paused ? "Resume" : "Pause"; setState(paused ? "Paused" : "Running");
+  if (!paused) loop();
+});
+
+// ---------- new run modal ----------
+function openModal() {
+  $("fCfg").innerHTML = allCfgs().map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("");
+  $("fWl").innerHTML = WORKLOADS.map(w => `<option value="${w.id}">${esc(w.name)}</option>`).join("") + `<option value="trace">Upload a trace file…</option>`;
+  $("fName").value = "run_" + new Date().toISOString().slice(5, 16).replace(/[-:T]/g, "");
+  syncWl(); $("modal").hidden = false; setFlow(1); $("fName").focus();
+}
+function syncWl() {
+  const id = $("fWl").value, w = WORKLOADS.find(x => x.id === id);
+  $("traceField").hidden = id !== "trace";
+  $("fWlHelp").textContent = w ? w.desc : "Replay your own access trace.";
+  if (w) $("fRate").value = String(w.rate);
+  setFlow(id ? 2 : 1);
+}
+$("fWl").addEventListener("change", syncWl);
+$("btnNew").addEventListener("click", openModal);
+$("btnCancel").addEventListener("click", () => { $("modal").hidden = true; setFlow(cur && cur.sim.done ? 5 : 3); });
+$("modal").addEventListener("keydown", (e) => { if (e.key === "Escape") $("btnCancel").click(); });
+$("fTrace").addEventListener("change", (e) => {
+  const f = e.target.files[0]; $("traceErr").textContent = ""; uploadedTrace = null; if (!f) return;
+  const r = new FileReader();
+  r.onload = () => { const t = parseTrace(String(r.result)); if (!t.ops.length) { $("traceErr").textContent = "No valid lines found. Use R or W followed by an address."; return; } uploadedTrace = { name: f.name, t }; };
+  r.readAsText(f);
+});
+$("runForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const id = $("fWl").value; let wl;
+  if (id === "trace") { if (!uploadedTrace) { $("traceErr").textContent = "Choose a trace file first."; return; } wl = traceWorkload(`Trace: ${uploadedTrace.name}`, uploadedTrace.t); }
+  else wl = WORKLOADS.find(w => w.id === id);
+  $("modal").hidden = true; show("dashboard");
+  startRun($("fName").value.trim() || "run", cfgById($("fCfg").value), wl, +$("fCycles").value, +$("fRate").value);
+});
+
+// ---------- history ----------
+const selected = new Set();
+const METRICS = [
+  ["Avg power (mW)", s => s.pTotal, "min", f1], ["Memory power (mW)", s => s.pMem, "min", f1], ["Turbo Engine power (mW)", s => s.pTurbo, "min", f1],
+  ["Avg read latency (ns)", s => s.latAvgNs, "min", f1], ["p99 read latency (ns)", s => s.latP99Ns, "min", v => fmt(v)],
+  ["Avg bandwidth (GB/s)", s => s.bwAvg, "max", f1], ["Peak bandwidth (GB/s)", s => s.bwPeak, "max", f1],
+  ["Cache hit rate (%)", s => s.hitRate * 100, "max", v => fmt(v, 2)], ["Row-buffer hit rate (%)", s => s.rowHitRate * 100, "max", v => fmt(v, 1)],
+  ["Energy per byte (pJ/B)", s => s.pJperByte, "min", v => fmt(v, 2)], ["Stall cycles", s => s.stallMshr + s.stallWbuf, "min", v => fmt(v)],
+];
+function renderHistory() {
+  const t = $("histTbl");
+  if (!history.length) { t.innerHTML = `<tr><td style="padding:18px">No completed runs yet. Start one from the dashboard with <b>New run</b>.</td></tr>`; renderCmp(); return; }
+  t.innerHTML = `<tr><th></th><th>Run</th><th>Configuration</th><th>Workload</th><th class="v">Power</th><th class="v">Latency</th><th class="v">Hit rate</th><th class="v">Bandwidth</th></tr>` +
+    history.map(h => `<tr class="${selected.has(h.id) ? "sel" : ""}"><td><input type="checkbox" id="sel-${h.id}" data-id="${h.id}" ${selected.has(h.id) ? "checked" : ""} aria-label="Compare ${esc(h.name)}"></td>
+      <td><span class="mono">${esc(h.name)}</span><br><span class="hint" style="color:var(--muted);font-size:12px">${new Date(h.at).toLocaleString()}</span></td>
+      <td>${esc(h.cfgName)}</td><td>${esc(h.wlName)}</td>
+      <td class="v num">${f1(h.sum.pTotal)} mW</td><td class="v num">${f1(h.sum.latAvgNs)} ns</td><td class="v num">${fmt(h.sum.hitRate * 100, 2)} %</td><td class="v num">${f1(h.sum.bwAvg)} GB/s</td></tr>`).join("");
+  t.querySelectorAll("input[type=checkbox]").forEach(cb => cb.addEventListener("change", () => { cb.checked ? selected.add(cb.dataset.id) : selected.delete(cb.dataset.id); renderHistory(); }));
+  renderCmp();
+}
+function renderCmp() {
+  const runs = history.filter(h => selected.has(h.id));
+  const t = $("cmpTbl");
+  if (runs.length < 2) { $("cmpHint").textContent = "Select two or more runs above to compare."; t.innerHTML = ""; return; }
+  $("cmpHint").textContent = `Comparing ${runs.length} runs. Highlighted values are the best in each row.`;
+  t.innerHTML = `<tr><th>Metric</th>${runs.map(r => `<th class="v">${esc(r.name)}<br><span style="font-weight:400;text-transform:none;letter-spacing:0">${esc(r.cfgName)}</span></th>`).join("")}</tr>` +
+    METRICS.map(([label, get, dir, f]) => {
+      const vals = runs.map(r => get(r.sum)); const best = dir === "min" ? Math.min(...vals) : Math.max(...vals);
+      return `<tr><td>${label}</td>${vals.map(v => `<td class="v num ${v === best ? "best" : ""}">${f(v)}</td>`).join("")}</tr>`;
+    }).join("");
+}
+$("btnClear").addEventListener("click", () => {
+  const b = $("btnClear");
+  if (b.dataset.armed) { history = []; selected.clear(); store.set("memsim.history", history); delete b.dataset.armed; b.textContent = "Clear history"; renderHistory(); }
+  else { b.dataset.armed = "1"; b.textContent = "Click again to clear"; setTimeout(() => { delete b.dataset.armed; b.textContent = "Clear history"; }, 3000); }
+});
+
+// ---------- configurations ----------
+let cfgSel = PRESETS[0].id;
+function renderCfg() {
+  $("cfgList").innerHTML = allCfgs().map(c => `<button type="button" class="cfg-item" data-id="${c.id}" aria-current="${c.id === cfgSel}">${esc(c.name)}<small>${c.preset ? "Preset · " + c.node : "Custom · based on " + c.node}</small></button>`).join("");
+  $("cfgList").querySelectorAll(".cfg-item").forEach(b => b.addEventListener("click", () => { cfgSel = b.dataset.id; renderCfg(); }));
+  const c = cfgById(cfgSel), ro = !!c.preset;
+  $("cfgTitle").textContent = c.name; $("btnDel").hidden = ro; $("cfgNameField").hidden = ro; $("cfgName").value = c.name;
+  let grp = "", html = `<tr><th>Parameter</th><th class="v">Value</th><th>Unit</th><th>Basis of estimate</th></tr>`;
+  for (const [k, label, unit, g, basis] of PARAMS) {
+    if (g !== grp) { grp = g; html += `<tr class="grp"><td colspan="4">${g}</td></tr>`; }
+    html += `<tr><td><label for="p-${k}">${label}</label></td><td class="v"><input type="number" step="any" min="0" id="p-${k}" data-k="${k}" value="${c[k]}" ${ro ? "disabled" : ""}></td><td>${unit}</td><td style="color:var(--muted)">${basis}</td></tr>`;
+  }
+  $("cfgTbl").innerHTML = html;
+  if (!ro) $("cfgTbl").querySelectorAll("input").forEach(inp => inp.addEventListener("change", () => {
+    const v = parseFloat(inp.value); if (Number.isFinite(v) && v > 0) { c[inp.dataset.k] = ["ways", "banks", "mshr", "wbuf", "inq", "cacheHit", "mramRead", "mramRowHit", "mramWrite", "rowB"].includes(inp.dataset.k) ? Math.max(1, Math.round(v)) : v; saveCfgs(); } else inp.value = c[inp.dataset.k];
+  }));
+}
+$("cfgName").addEventListener("change", () => { const c = cfgById(cfgSel); if (!c.preset) { c.name = $("cfgName").value.trim() || c.name; saveCfgs(); renderCfg(); } });
+$("btnDup").addEventListener("click", () => {
+  const c = cfgById(cfgSel), n = Object.assign({}, c, { id: "u" + Date.now(), name: c.name + " (copy)", preset: false });
+  userCfgs.push(n); cfgSel = n.id; saveCfgs(); renderCfg();
+});
+$("btnDel").addEventListener("click", () => { userCfgs = userCfgs.filter(c => c.id !== cfgSel); cfgSel = PRESETS[0].id; saveCfgs(); renderCfg(); });
+function saveCfgs() { store.set("memsim.cfgs", userCfgs); }
+function esc(s) { return String(s).replace(/[&<>"]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch])); }
+
+// ---------- first view: seed a 28nm vs 22nm comparison, then run a live demo ----------
+if (!history.length) {
+  const wl = WORKLOADS.find(w => w.id === "cnn");
+  for (const p of [PRESETS[1], PRESETS[0]]) {
+    const s = new Sim(p, wl, { cycles: 1e6, window: 5000 }); s.step(1e6);
+    history.push({ id: "seed-" + p.id, name: `example_${p.node}_cnn`, at: new Date().toISOString(), cfgName: p.name, node: p.node, wlName: wl.name, rate: wl.rate, sum: s.summary() });
+    selected.add("seed-" + p.id);
+  }
+  store.set("memsim.history", history);
+}
+let startView = "dashboard"; try { startView = sessionStorage.getItem("memsim.view") || "dashboard"; } catch (e) {}
+const fromHash = location.hash.slice(1);
+if (["dashboard", "history", "config"].includes(fromHash)) startView = fromHash;
+window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["dashboard", "history", "config"].includes(v)) show(v); });
+show(startView);
+startRun("demo_22nm_kws", PRESETS[0], WORKLOADS[0], 2e6, WORKLOADS[0].rate);
+})();
+</script>
